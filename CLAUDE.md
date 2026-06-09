@@ -17,7 +17,16 @@ uv run pet-tagger
 python -c "import ast, os; [ast.parse(open(os.path.join(r,f)).read()) for r,_,fs in os.walk('pet_tagger') for f in fs if f.endswith('.py')]"
 ```
 
-There are no tests or linter config. The dataset lives at `lung_pet_ct_dx/` (not committed); open it via **File → Open Dataset Folder** at runtime.
+The dataset lives at `lung_pet_ct_dx/` (not committed); open it via **File → Open Dataset Folder** at runtime.
+
+```powershell
+# Run tests (no display or real DICOM data required)
+uv sync --dev
+uv run pytest
+
+# Single test file
+uv run pytest tests/test_tag_store.py -v
+```
 
 ## Architecture
 
