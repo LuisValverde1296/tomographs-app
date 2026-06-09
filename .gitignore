@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.uv/
+uv.lock
+*.egg-info/
+dist/
+build/
+.idea/
+.vscode/
+*.swp
+
+# Dataset — large binary files, do not commit
+lung_pet_ct_dx/
+session_tags.json
