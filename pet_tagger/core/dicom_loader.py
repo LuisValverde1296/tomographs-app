@@ -140,7 +140,11 @@ def load_dicom_folder(folder: str) -> LoadResult:
                 slope = float(getattr(ds, "RescaleSlope", 1.0))
                 intercept = float(getattr(ds, "RescaleIntercept", 0.0))
                 arr = arr * slope + intercept
-                slices.append(arr)
+                if arr.ndim == 3:
+                    # multiframe DICOM: each frame is an individual slice
+                    slices.extend(arr)
+                else:
+                    slices.append(arr)
             except Exception as e:
                 result.warnings.append(f"Pixel read error in {os.path.basename(fpath)}: {e}")
 

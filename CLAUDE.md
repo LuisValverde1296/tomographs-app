@@ -26,11 +26,33 @@ uv run pytest
 
 # Single test file
 uv run pytest tests/test_tag_store.py -v
+
+# With coverage (covers pet_tagger/core only — ui/ is excluded)
+uv run pytest --cov
 ```
+
+## Module layout
+
+```
+pet_tagger/
+  main.py              # QApplication entry point
+  core/
+    dicom_loader.py    # Recursive DICOM walk → SeriesInfo / LoadResult
+    volume_builder.py  # numpy array → vtkImageData → vtkVolume (PET/CT)
+    tag_store.py       # In-memory case registry + JSON session I/O
+    auto_label.py      # Histology inference from folder names
+  ui/
+    main_window.py     # QMainWindow; owns TagStore, thread lifecycle, layout
+    vtk_widget.py      # QWidget wrapping QVTKRenderWindowInteractor (3D+2D)
+    case_list.py       # Scrollable QListWidget with status badges
+    tagger_panel.py    # Right-panel form for tagging fields
+```
+
+All stylesheet constants (dark theme, accent `#e94560`) are defined at the top of the file that uses them — there is no shared theme module.
 
 ## Architecture
 
-The app is a single-window PyQt6 desktop tool. `main.py` creates `QApplication` and `MainWindow`. All stylesheet constants (dark theme, accent `#e94560`) are defined at the top of the file that uses them — there is no shared theme module.
+The app is a single-window PyQt6 desktop tool. `main.py` creates `QApplication` and `MainWindow`.
 
 ### Data flow through a case load
 
@@ -50,5 +72,17 @@ Tag status (`untagged` / `in_progress` / `tagged`) is derived live from three re
 
 - **VTK render window ownership**: `vtkImageViewer2` takes over the render window on setup. Always call `_teardown_image_viewer()` before switching back to 3D — it removes the viewer's renderer and re-adds `self._ren`. Skipping this leaves a stale renderer in the window and breaks all subsequent 3D rendering.
 - **Thread lifetime**: `QThread` + worker pairs are kept in `self._active_threads` until the thread quits; without this they are garbage-collected mid-run.
-- **Histology auto-detection**: `auto_label.infer_histology` parses folder names matching `Lung_Dx-<A|B|E|G><digits>` — A=Adenocarcinoma, B=Small Cell, E=Large Cell, G=Squamous.
+- **Histology auto-detection**: `auto_label.infer_histology` parses folder names matching `Lung_Dx-<A|B|E|G><digits>` — A=Adenocarcinoma, B=Small Cell, E=Large Cell, G=Squamous. `HISTOLOGY_LABELS` from this module is the single source of truth consumed by `TaggerPanel`'s combo box.
 - **Duplicate modalities**: if a patient folder contains two CT series, they are keyed `"CT"` and `"CT_2"` in `LoadResult.series`. The viewer currently only exposes `"PT"` and `"CT"` (first of each).
+- **`TaggerPanel._loading` flag**: set to `True` during `load_case()` to suppress form signals while programmatically populating fields from stored tag data.
+- **Keyboard shortcuts in VtkWidget**: `R` resets camera; `I` toggles between PET and CT volumes (3D mode only). These are wired via a `KeyPressEvent` observer on the VTK interactor, not through Qt.
+
+## Tests
+
+Tests in `tests/` require no display and no real DICOM files. `conftest.py` provides three fixtures that synthesize valid DICOM using pydicom:
+
+- `tmp_dicom_dir` — flat layout, 5 CT slices
+- `tmp_dicom_dir_nested` — TCIA nested layout (`patient/study/series/*.dcm`), 5 CT slices
+- `tmp_multi_series_dir` — two CT series in one folder (tests duplicate-modality keying)
+
+`make_dicom_slice()` in `conftest.py` is the helper used to build individual synthetic slices; call it directly in new tests that need custom modality, spacing, or pixel values.
